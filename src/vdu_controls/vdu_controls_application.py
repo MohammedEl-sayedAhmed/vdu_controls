@@ -293,6 +293,14 @@ class VduControlsMainPanel(QWidget):
             controllers_layout.addWidget(control)
         controllers_layout.addStretch(0)
 
+        # Every row in the window shares one label column and one value column, so the sliders line up.
+        aligned = [*self.vdu_control_panels.values(), *[c for c in extra_controls if hasattr(c, 'column_width_hints')]]
+        if aligned:
+            hints = [widget.column_width_hints() for widget in aligned]
+            label_width, value_width = max(h[0] for h in hints), max(h[1] for h in hints)
+            for widget in aligned:
+                widget.set_column_widths(label_width, value_width)
+
         if len(self.vdu_control_panels) == 0:
             no_vdu_widget = QWidget()
             no_vdu_layout = QHBoxLayout()

@@ -19,29 +19,32 @@ from vdu_controls.preset import Preset
 from vdu_controls.qt_imports import (
     QApplication,
     QComboBox,
-    QFrame,
     QHBoxLayout,
-    QLabel,
-    QSlider,
-    QSpinBox,
     QStandardItemModel,
     Qt,
     QVBoxLayout,
     QWidget,
     pyqtSignal,
 )
-from vdu_controls.scaling import desktop_font_height, dpx
+from vdu_controls.scaling import dpx
 from vdu_controls.svg import PANEL_CONNECTED_ICON_SVG, VDU_CONNECTED_ICON_SVG
 from vdu_controls.vdu_controller import VcpSetterOrigin, VduController
-from vdu_controls.vdu_controls_config import SUPPORTED_VCP_BY_CODE, VcpCapability
+from vdu_controls.vdu_controls_config import VcpCapability
+from vdu_controls.ui_style import (
+    SLIDER_NEUTRAL,
+    VCP_ROW_LABEL,
+    VCP_SLIDER_KIND,
+    CalibratedSlider,
+    Hairline,
+    NamePlate,
+    RowLabel,
+    ValueSpinBox,
+    sentence_case,
+)
 from vdu_controls.vdu_exceptions import VduException
 from vdu_controls.widgets import (
-    ClickableSlider,
-    LineEditAll,
     MBox,
     MIcon,
-    ThemedSvgWidget,
-    TitleButton,
     alter_margins,
 )
 
@@ -53,18 +56,19 @@ class VduControlPanel(QWidget):
         super().__init__()
         self.controller: VduController = controller
         layout = QVBoxLayout()
-        alter_margins(layout, top=0, bottom=0, default=self.style())
-        if int(controller.vdu_number) < 1:
-            self.title_button = TitleButton(PANEL_CONNECTED_ICON_SVG,
-                                            controller.get_vdu_preferred_name(),
-                                            tr("Panel {}").format(-int(controller.vdu_number)),
-                                            clicked=controller.edit_config)
+        layout.setSpacing(dpx(6))
+        alter_margins(layout, left=dpx(10), top=dpx(6), right=dpx(10), bottom=dpx(2))
+        vdu_number = int(controller.vdu_number)
+        if vdu_number < 1:
+            icon_source, detail = PANEL_CONNECTED_ICON_SVG, tr("Panel {}").format(-vdu_number)
         else:
-            self.title_button = TitleButton(VDU_CONNECTED_ICON_SVG,
-                                            controller.get_vdu_preferred_name(),
-                                            tr("Monitor {}").format(controller.vdu_number),
-                                            clicked=controller.edit_config)
+            icon_source, detail = VDU_CONNECTED_ICON_SVG, tr("Monitor {}").format(vdu_number)
+        if controller.serial_number.strip():
+            detail = f"{detail}  ·  {controller.serial_number.strip()}"
+        self.title_button = NamePlate(icon_source, controller.get_vdu_display_name(), detail,
+                                      clicked=controller.edit_config)
         layout.addWidget(self.title_button, alignment=Qt.AlignmentFlag.AlignTop)  # other params fix Qt5 theme changes
+        layout.addSpacing(dpx(4))
 
         self.vcp_controls: list[VduControlBase] = []
 
@@ -88,10 +92,8 @@ class VduControlPanel(QWidget):
                 layout.addWidget(control)
                 self.vcp_controls.append(control)
 
-        line = QFrame()
-        line.setFrameShape(QFrame.Shape.HLine)
-        line.setFrameShadow(QFrame.Shadow.Sunken)
-        layout.addWidget(line)
+        layout.addSpacing(dpx(6))
+        layout.addWidget(Hairline())
 
         if len(self.vcp_controls) != 0:
             self.setLayout(layout)
@@ -101,6 +103,15 @@ class VduControlPanel(QWidget):
             self.refresh_from_vdu()
         except VduException as e:
             self.controller.vdu_exception_handler(e)
+
+    def column_width_hints(self) -> tuple[int, int]:
+        """Widest label and widest value in this panel, so all rows across the window can share columns."""
+        hints = [control.column_width_hints() for control in self.vcp_controls]
+        return max((h[0] for h in hints), default=0), max((h[1] for h in hints), default=0)
+
+    def set_column_widths(self, label_width: int, value_width: int) -> None:
+        for control in self.vcp_controls:
+            control.set_column_widths(label_width, value_width)
 
     def get_control(self, vcp_code: int) -> VduControlBase | None:
         return next((c for c in self.vcp_controls if c.vcp_capability.vcp_code == vcp_code), None)
@@ -174,6 +185,13 @@ class VduControlBase(QWidget):
         self._refresh_ui_view_in_gui_thread_qtsignal.connect(self._refresh_ui_view_task)
         self.refresh_ui_only = False
         self.debug = False  # Local debug switch because this is very noisy and only needed rarely.
+        self.label = RowLabel(sentence_case(tr(VCP_ROW_LABEL.get(vcp_capability.vcp_code, vcp_capability.name))))
+
+    def column_width_hints(self) -> tuple[int, int]:
+        return self.label.natural_width(), 0
+
+    def set_column_widths(self, label_width: int, value_width: int) -> None:
+        self.label.setFixedWidth(label_width)
 
     def update_from_vdu(self, vcp_value: VcpValue):  # Used for updating from the results of get_attributes()
         if self.vcp_capability.vcp_type == SIMPLE_NON_CONTINUOUS_TYPE:  # Overrides metadata value-type, enforce simple
@@ -224,38 +242,28 @@ class VduControlSlider(VduControlBase):
         super().__init__(controller, vcp_capability)
         layout = QHBoxLayout()
         self.setLayout(layout)
-        self.svg_icon: ThemedSvgWidget | None = None
+        layout.setContentsMargins(dpx(6), dpx(2), dpx(2), dpx(2))
+        layout.setSpacing(dpx(12))
         self.setToolTip(tr(vcp_capability.name))
         self.setToolTipDuration(TOOLTIP_DURATION_MSEC)
-        if (vcp_capability.vcp_code in SUPPORTED_VCP_BY_CODE
-                and (icon_source := SUPPORTED_VCP_BY_CODE[vcp_capability.vcp_code].icon_source) is not None):
-            svg_icon = ThemedSvgWidget(icon_source, desktop_font_height(scaled=1.8), desktop_font_height(scaled=1.8))
-            self.svg_icon = svg_icon
-            layout.addWidget(svg_icon)
-        else:
-            layout.addWidget(QLabel(tr(vcp_capability.name)))
+        layout.addWidget(self.label)
 
-        self.slider = slider = ClickableSlider()
-        slider.setMinimumWidth(dpx(100))
+        # The track shows what the value means: brightness ramps up in amber, color temperature runs warm to cool.
+        self.slider = slider = CalibratedSlider(VCP_SLIDER_KIND.get(vcp_capability.vcp_code, SLIDER_NEUTRAL))
+        slider.setMinimumWidth(dpx(160))
         self.range_restriction = vcp_capability.values
         if self.range_restriction and len(self.range_restriction) >= 2:  # Would > 2 be an error - don't worry about it
             slider.setRange(int(self.range_restriction[1]), int(self.range_restriction[2]))
         slider.setSingleStep(1)
         slider.setPageStep(10)
-        if controller.use_tick_marks:
-            slider.setTickInterval(10)
-            slider.setTickPosition(QSlider.TickPosition.TicksBelow)
-        else:
-            slider.setTickPosition(QSlider.TickPosition.NoTicks)
-        slider.setOrientation(Qt.Orientation.Horizontal)  # type: ignore
         slider.setTracking(False)  # Don't rewrite the ddc value too often - not sure of the implications
-        layout.addWidget(slider)
+        layout.addWidget(slider, stretch=1)
 
-        self.spinbox = QSpinBox()
-        self.spinbox.setLineEdit(LineEditAll())
+        self.spinbox = ValueSpinBox()
+        self.spinbox.setToolTip(tr("Type a value, or use the arrow keys or the mouse wheel"))
         if self.range_restriction and len(self.range_restriction) >= 2:  # >2 would be an error, but not serious
             int_min, int_max = int(self.range_restriction[1]), int(self.range_restriction[2])
-            self.spinbox.setRange(int_min, int_max)
+            self.spinbox.set_range_and_unit(int_min, int_max)
             self.slider.setRange(int_min, int_max)
 
         self.slider.setTracking(True)
@@ -271,10 +279,17 @@ class VduControlSlider(VduControlBase):
 
         slider.valueChanged.connect(_slider_changed)
 
+    def column_width_hints(self) -> tuple[int, int]:
+        return self.label.natural_width(), self.spinbox.natural_width()
+
+    def set_column_widths(self, label_width: int, value_width: int) -> None:
+        super().set_column_widths(label_width, value_width)
+        self.spinbox.setFixedWidth(value_width)
+
     def update_from_vdu(self, vcp_value: VcpValue):
         if not self.range_restriction:
             int_max = int(vcp_value.max)
-            self.spinbox.setRange(0, int_max)
+            self.spinbox.set_range_and_unit(0, int_max)
             self.slider.setRange(0, int_max)
         super().update_from_vdu(vcp_value)
 
@@ -293,9 +308,12 @@ class VduControlComboBox(VduControlBase):
         super().__init__(controller, vcp_capability)
         layout = QHBoxLayout()
         self.setLayout(layout)
-        layout.addWidget(QLabel(self.translate_label(vcp_capability.name)))
+        layout.setContentsMargins(dpx(6), dpx(2), dpx(2), dpx(2))
+        layout.setSpacing(dpx(12))
+        self.label.setText(sentence_case(self.translate_label(vcp_capability.name)))
+        layout.addWidget(self.label)
         self.combo_box = combo_box = QComboBox()
-        layout.addWidget(combo_box)
+        layout.addWidget(combo_box, stretch=1)
         self.setToolTip(tr(vcp_capability.name))
         self.setToolTipDuration(TOOLTIP_DURATION_MSEC)
 

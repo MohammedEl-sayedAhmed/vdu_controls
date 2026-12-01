@@ -16,7 +16,9 @@ from vdu_controls.qt_imports import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QPainter,
     QPalette,
+    QPen,
     QPushButton,
     QSlider,
     QSpinBox,
@@ -150,7 +152,7 @@ class _ThemeFollower:
         if widget.styleSheet() != qss:  # Guard against PaletteChange -> setStyleSheet -> PaletteChange loops
             widget.setStyleSheet(qss)
 
-    def changeEvent(self, event: QEvent | None) -> None:  # noqa: N802 (Qt override)
+    def changeEvent(self, event: QEvent | None) -> None:  # Qt override
         super().changeEvent(event)  # type: ignore[misc]
         if event is not None and event.type() == QEvent.Type.PaletteChange:
             self.apply_theme()
@@ -183,7 +185,7 @@ class RowLink(RowLabel):
         super().__init__(text)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
 
-    def mouseReleaseEvent(self, event) -> None:  # noqa: N802 (Qt override)
+    def mouseReleaseEvent(self, event) -> None:  # Qt override
         super().mouseReleaseEvent(event)
         self.clicked.emit()
 
@@ -261,18 +263,39 @@ class NamePlate(_ThemeFollower, QPushButton):
 
 
 class CalibratedSlider(_ThemeFollower, ClickableSlider):
-    """A horizontal slider whose track shows what the value means (light, color temperature, daylight)."""
+    """A horizontal slider whose track shows what the value means (light, color temperature, daylight).
 
-    def __init__(self, kind: str = SLIDER_NEUTRAL) -> None:
+    With tick_marks, quiet ticks mark each tenth of the range under the track. Qt draws no ticks on a
+    styled groove, so paintEvent draws them.
+    """
+
+    HANDLE_WIDTH = 16  # The handle's width in slider_qss()
+    TICK_DIVISIONS = 10
+
+    def __init__(self, kind: str = SLIDER_NEUTRAL, tick_marks: bool = False) -> None:
         super().__init__()
         self.kind = kind
+        self.tick_marks = tick_marks
         self.setOrientation(Qt.Orientation.Horizontal)
         self.setTickPosition(QSlider.TickPosition.NoTicks)
-        self.setMinimumHeight(22)
+        self.setMinimumHeight(28 if tick_marks else 22)  # Room for the ticks under the 16 px handle
         self.apply_theme()
 
     def _style_sheet(self) -> str:
         return slider_qss(self.kind)
+
+    def paintEvent(self, event) -> None:  # Qt override
+        super().paintEvent(event)
+        if not self.tick_marks:
+            return
+        painter = QPainter(self)
+        painter.setPen(QPen(text_color(0.35 if self.isEnabled() else 0.15), 1))
+        top = self.height() // 2 + self.HANDLE_WIDTH // 2 + 2  # Just under the handle
+        span = self.width() - self.HANDLE_WIDTH  # The handle's center runs from half its width to width minus half
+        for i in range(self.TICK_DIVISIONS + 1):
+            x = round(self.HANDLE_WIDTH / 2 + span * i / self.TICK_DIVISIONS)
+            painter.drawLine(x, top, x, top + 3)
+        painter.end()
 
 
 class ValueSpinBox(_ThemeFollower, QSpinBox):

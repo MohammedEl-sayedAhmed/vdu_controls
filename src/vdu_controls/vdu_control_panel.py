@@ -249,7 +249,8 @@ class VduControlSlider(VduControlBase):
         layout.addWidget(self.label)
 
         # The track shows what the value means: brightness ramps up in amber, color temperature runs warm to cool.
-        self.slider = slider = CalibratedSlider(VCP_SLIDER_KIND.get(vcp_capability.vcp_code, SLIDER_NEUTRAL))
+        self.slider = slider = CalibratedSlider(VCP_SLIDER_KIND.get(vcp_capability.vcp_code, SLIDER_NEUTRAL),
+                                                tick_marks=controller.use_tick_marks)
         slider.setMinimumWidth(dpx(160))
         self.range_restriction = vcp_capability.values
         if self.range_restriction and len(self.range_restriction) >= 2:  # Would > 2 be an error - don't worry about it

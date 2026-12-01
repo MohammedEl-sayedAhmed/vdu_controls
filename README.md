@@ -246,7 +246,8 @@ for failed NVRAM, so the problem with this VDU is, for the most part, eliminated
 All that said, ``vdu_controls`` does include a number of features that reduce 
 the frequency of writes to VDU NVRAM:
 
- + Slider and spin-box controls only update the VDU when adjustments become slow or stop (when no change occurs in 0.5 seconds).
+ + Slider controls, and the arrow keys and mouse wheel on a value field, only update the VDU when adjustments become slow or stop (when no change occurs in 0.5 seconds).
+ + A value typed into a value field updates the VDU once, when Enter is pressed or the field loses focus.
  + Preset restoration only updates the VDU values that differ from the preset's target values.
  + Transitioning effects and transition controls have been disabled for version 2.6.5 onward.
  + Automatic ambient brightness adjustment only triggers a change when the proposed brightness differs from the current brightness by at least 10%.

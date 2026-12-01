@@ -261,7 +261,7 @@ class ConfOpt(Enum):  # An Enum with frozen data items for values is used for co
                         'The network lookups can also be a source of delay.'))
 
     TICK_MARKS = ConfOptDef(
-        conf_name='tick-marks', default_value="yes",
+        conf_name='tick-marks', default_value="no",
         ui_label=QT_TR_NOOP('tick marks'),
         sub_group=SubGroup.USER_INTERFACE,
         help=QT_TR_NOOP('Show tick marks on control-sliders.'))

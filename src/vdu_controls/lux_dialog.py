@@ -50,6 +50,7 @@ from vdu_controls.qt_imports import (
     QPointF,
     QPolygon,
     QResizeEvent,
+    QSize,
     QSpinBox,
     QStatusBar,
     Qt,
@@ -208,8 +209,6 @@ class LuxDialog(SubWinDialog, DialogSingletonMixin):
         interval_layout.addStretch(1)
         top_right_layout.addLayout(interval_layout)
 
-        self.setMinimumSize(top_outer_layout.minimumSize())
-
         top_right_layout.addStretch(1)
         line = QFrame()
         line.setFrameShape(QFrame.Shape.HLine)
@@ -350,6 +349,8 @@ class LuxDialog(SubWinDialog, DialogSingletonMixin):
 
         self.profile_selector_widget.currentRowChanged.connect(_select_profile)
         self.reconfigure()
+        # Open big enough for the whole chart; the layout's own minimum stops it shrinking below its content.
+        self.resize(self.sizeHint().expandedTo(QSize(dpx(760), dpx(720))))
         self.make_visible()
 
     def chart_changed_callback(self) -> None:

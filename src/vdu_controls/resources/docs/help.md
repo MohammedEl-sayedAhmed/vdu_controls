@@ -87,8 +87,8 @@ Arguments supplied on the command line override config file equivalent settings.
                             separate the status-bar from the toolbar
                             ``--no-separate-status-bar`` is the default
       --tick-marks|--no-tick-marks
-                            show tick marks on control-sliders.
-                            ``--tick-marks`` is the default
+                            show tick marks on control-sliders, one per tenth of the range.
+                            ``--no-tick-marks`` is the default
       --laptop-panel|--no-laptop-panel
                             allow laptop panels to be controlled
                             ``--laptop-panel`` is the default
@@ -103,7 +103,7 @@ Arguments supplied on the command line override config file equivalent settings.
       --weather|--no-weather
                             enable/disable weather lookups. ``--no-weather`` is the default.
       --tick-marks|--no-tick-marks
-                            Show tick marks on control sliders. ``--tick-marks`` is the default.
+                            Show tick marks on control sliders. ``--no-tick-marks`` is the default.
       --dbus-client|--no-dbus-client
                             use the D-Bus ddcutil-service instead of the ddcutil command.
                             ``--dbus-client`` is the default
@@ -674,7 +674,8 @@ That said, ``vdu_controls`` does include a number of features that can be used
 to reduce the overall frequency of adjustments to acceptable levels.
 
 + Application safeguards:
-  + Slider and spin-box controls only update the VDU when adjustments become slow or stop (when no change occurs in 0.5 seconds).
+  + Slider controls, and the arrow keys and mouse wheel on a value field, only update the VDU when adjustments become slow or stop (when no change occurs in 0.5 seconds).
+  + A value typed into a value field updates the VDU once, when Enter is pressed or the field loses focus.
   + Where possible, the application only updates VDU values that differ from its current cached values.
   + Automatic ambient brightness adjustment only triggers a change when the proposed brightness differs from the current brightness by at least 10%.
   + The application includes a setter cascade-guard as a defense against application, driver, or hardware errors (and

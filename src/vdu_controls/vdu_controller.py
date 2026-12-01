@@ -116,6 +116,26 @@ class VduControllerAsyncSetter(WorkerThread):  # Used to decouple the set-vcp fr
         return request
 
 
+_PNP_MAKERS = {  # EDID three-letter manufacturer IDs for common monitor makers.
+    'ACI': 'ASUS', 'ACR': 'Acer', 'AOC': 'AOC', 'AUS': 'ASUS', 'BNQ': 'BenQ', 'DEL': 'Dell', 'ENC': 'EIZO',
+    'GBT': 'Gigabyte', 'GSM': 'LG', 'HPN': 'HP', 'HWP': 'HP', 'IVM': 'iiyama', 'LEN': 'Lenovo', 'MSI': 'MSI',
+    'NEC': 'NEC', 'PHL': 'Philips', 'SAM': 'Samsung', 'SNY': 'Sony', 'VSC': 'ViewSonic', 'XMI': 'Xiaomi',
+}
+
+
+def maker_name(manufacturer: str) -> str:
+    """Turn ddcutil's 'Mfg id' ('PHL', 'PHL - Philips Consumer Electronics Company', ...) into a short maker name."""
+    parts = [p for p in re.split(r'[^A-Za-z0-9]+', manufacturer or '') if p]
+    if not parts or parts[0].upper() == 'UNKNOWN':
+        return ''
+    code = parts[0].upper()
+    if code in _PNP_MAKERS:
+        return _PNP_MAKERS[code]
+    if len(code) == 3 and len(parts) > 1:
+        return parts[1]
+    return parts[0]
+
+
 class VduController(QObject):
     """
     Holds model+controller specific to an individual VDU including a map of its capabilities. A model object in
@@ -159,7 +179,7 @@ class VduController(QObject):
         self.ddcutil = ddcutil
         self.edit_config_callable = edit_config
         self.vdu_exception_handler = vdu_exception_handler
-        self.use_tick_marks = default_config.is_set(ConfOpt.TICK_MARKS, True)
+        self.use_tick_marks = default_config.is_set(ConfOpt.TICK_MARKS, False)
 
         def _handle_async_setvcp_exception(vcp_code: int, value: int, origin: VcpSetterOrigin, e: VduException):
             if self.vdu_exception_handler(e, True):
@@ -235,6 +255,17 @@ class VduController(QObject):
     def get_vdu_preferred_name(self, upper: bool = False) -> str:
         assert self.config is not None
         return self.config.get_vdu_preferred_name().upper() if upper else self.config.get_vdu_preferred_name()
+
+    def get_vdu_display_name(self) -> str:
+        """A name for headings: the user's custom name, else maker and model (e.g. 'Philips 27M2N5500Q')."""
+        assert self.config is not None
+        custom_name = self.config.ini_content.get(ConfOpt.VDU_NAME.conf_section, ConfOpt.VDU_NAME.conf_name, fallback='')
+        if custom_name and custom_name.strip():
+            return custom_name.strip()
+        maker = maker_name(self.manufacturer)
+        if maker and not self.model_name.upper().startswith(maker.upper()):
+            return f"{maker} {self.model_name}"
+        return self.model_name
 
     def get_full_id(self) -> tuple[str, str, str, str]:
         """Return a tuple that defines this VDU: (vdu_number, manufacturer, model, serial-number)."""

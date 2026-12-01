@@ -12,22 +12,15 @@ from vdu_controls.app_locale import tr
 from vdu_controls.constants import DF_PLACES, TOOLTIP_DURATION_MSEC
 from vdu_controls.lux_meters import LuxMeterSemiAutoDevice
 from vdu_controls.qt_imports import (
-    QApplication,
-    QFont,
     QGridLayout,
     QHBoxLayout,
-    QLabel,
     QSize,
-    QSlider,
-    QSpinBox,
     Qt,
-    QVBoxLayout,
     QWidget,
     pyqtSignal,
 )
 from vdu_controls.scaling import desktop_font_height, dpx
 from vdu_controls.svg import (
-    AMBIENT_PANEL_ICON_SVG,
     LUX_DARK_SVG,
     LUX_DAYLIGHT_SVG,
     LUX_OVERCAST_SVG,
@@ -35,15 +28,17 @@ from vdu_controls.svg import (
     LUX_SUNLIGHT_SVG,
     LUX_TWILIGHT_SVG,
 )
+from vdu_controls.ui_style import (
+    SLIDER_AMBIENT,
+    CalibratedSlider,
+    RowLink,
+    ValueSpinBox,
+    ZoneButton,
+)
 from vdu_controls.widgets import (
-    ClickableSlider,
-    LineEditAll,
     LocaleFormatterMixin,
     StdButton,
-    ThemedSvgButton,
     ThemedSvgWidget,
-    TitleButton,
-    alter_margins,
 )
 
 if TYPE_CHECKING:
@@ -82,64 +77,47 @@ class LuxAmbientSlider(QWidget, LocaleFormatterMixin):
         self.current_name: str | None = None
         self.current_zone: LuxZone | None = None
 
-        top_layout = QVBoxLayout()
+        self.status_icon.hide()  # The current zone now shows as the highlighted zone button above the slider.
+
+        # One row on the same grid as the monitor controls: label | zone buttons over a day-night slider | lux value
+        top_layout = QHBoxLayout()
         self.setLayout(top_layout)
-        top_layout.setSpacing(0)
-        alter_margins(top_layout, top=0, bottom=0, default=self.style())
+        top_layout.setContentsMargins(dpx(16), dpx(6), dpx(12), dpx(6))
+        top_layout.setSpacing(dpx(12))
 
-        label = TitleButton(AMBIENT_PANEL_ICON_SVG, tr("Ambient Light Level"), tr("lux"),
-                            clicked=self.title_button_pressed_qtsignal)   # type: ignore
-        label.setToolTip(tr("Ambient light level control for adjusting all monitors.\n(Click for Light-Meter Dialog)"))
-        top_layout.addWidget(label, stretch=0, alignment=Qt.AlignmentFlag.AlignTop)
-        self.label = label
-
-        input_panel = QWidget()
-        input_panel_layout = QHBoxLayout()
-        alter_margins(input_panel_layout, top=0, bottom=0, default=self.style())
-        input_panel.setLayout(input_panel_layout)
-        input_panel_layout.addWidget(self.status_icon)
+        self.label = RowLink(tr("Ambient light"))
+        self.label.clicked.connect(self.title_button_pressed_qtsignal)
+        top_layout.addWidget(self.label, alignment=Qt.AlignmentFlag.AlignBottom)
 
         slider_panel = QWidget()
         slider_panel_layout = QGridLayout()
         slider_panel.setLayout(slider_panel_layout)
-        slider_panel_layout.setSpacing(0)
-        # Move the slider up a little to line up with left and right elements
-        alter_margins(slider_panel_layout, top=0, bottom=slider_panel_layout.contentsMargins().bottom(), default=self.style())
+        slider_panel_layout.setContentsMargins(0, 0, 0, 0)
+        slider_panel_layout.setHorizontalSpacing(0)
+        slider_panel_layout.setVerticalSpacing(dpx(2))
+        zone_columns = sum(zone.column_span for zone in self.zones)
+        for column in range(zone_columns):
+            slider_panel_layout.setColumnStretch(column, 1)  # Columns track the log scale, so each zone sits over its range
 
-        self.slider = ClickableSlider()
-        self.slider.setToolTip(tr("Ambient light level input (lux value)"))
+        self.slider = CalibratedSlider(SLIDER_AMBIENT)
+        self.slider.setToolTip(tr("Ambient light level, from night (1 lux) to direct sun (100,000 lux)"))
         self.slider.setToolTipDuration(TOOLTIP_DURATION_MSEC)
-        self.slider.setMinimumWidth(dpx(100))
+        self.slider.setMinimumWidth(dpx(160))
         self.slider.setRange(0, int(math.log10(100000) * 1000))
         self.slider.setSingleStep(1)
         self.slider.setPageStep(100)
-        self.slider.setTickInterval(1000)
-        self.slider.setTickPosition(QSlider.TickPosition.TicksBelow)
-        self.slider.setOrientation(Qt.Orientation.Horizontal)  # type: ignore
         self.slider.setTracking(False)  # Don't rewrite the ddc value too often - not sure of the implications
-        slider_panel_layout.addWidget(self.slider, 1, 0, 1, 15, alignment=Qt.AlignmentFlag.AlignTop)
+        slider_panel_layout.addWidget(self.slider, 1, 0, 1, zone_columns)
+        top_layout.addWidget(slider_panel, stretch=1)
 
-        # A hacky way to get custom labels without redefining paint
-        for col_num, span, value in ((0, 3, 1), (3, 3, 10), (6, 3, 100), (9, 3, 1000), (12, 3, 10000), (14, 1, 100000)):
-            log10_label = QLabel(self.format_number(value, 5))
-            app_font = QApplication.font()
-            log10_label.setFont(QFont(app_font.family(), round(app_font.pointSize() * .5), QFont.Weight.Normal))
-            slider_panel_layout.addWidget(log10_label, 2, col_num, 1, span,
-                                          alignment=Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignTop)   # type: ignore
-
-        input_panel_layout.addWidget(slider_panel, stretch=100)
-
-        self.lux_input_field = QSpinBox()
-        self.lux_input_field.setLineEdit(LineEditAll())
-        self.lux_input_field.setToolTip(tr("Ambient light level input (lux value)"))
+        self.lux_input_field = ValueSpinBox(unit=tr("lx"), widest_value=100000)
+        self.lux_input_field.setGroupSeparatorShown(True)
+        self.lux_input_field.setToolTip(tr("Ambient light level in lux"))
         self.lux_input_field.setToolTipDuration(TOOLTIP_DURATION_MSEC)
         self.lux_input_field.setKeyboardTracking(False)
         self.lux_input_field.setRange(1, 100000)
         self.lux_input_field.setValue(self.current_value)
-        input_panel_layout.addWidget(self.lux_input_field)
-
-        top_layout.addWidget(input_panel, stretch=0, alignment=Qt.AlignmentFlag.AlignTop)
-        top_layout.addStretch(0)
+        top_layout.addWidget(self.lux_input_field, alignment=Qt.AlignmentFlag.AlignBottom)
 
         def _lux_slider_change(new_value: int) -> None:
             actual_value = round(10 ** (new_value / 1000))
@@ -168,15 +146,17 @@ class LuxAmbientSlider(QWidget, LocaleFormatterMixin):
         self.lux_input_field.editingFinished.connect(_input_field_editing_finished)
 
         col = 0
-        log10_icon_size = QSize(desktop_font_height(scaled=1), desktop_font_height(scaled=1))
+        log10_icon_size = QSize(desktop_font_height(scaled=0.9), desktop_font_height(scaled=0.9))
         self.label_map: dict[StdButton, bytes] = {}
+        self.zone_buttons: dict[str, StdButton] = {}
         for zone in reversed(self.zones):
-            zone_button = ThemedSvgButton(zone.icon_svg, icon_size=log10_icon_size,
-                                          clicked=partial(self.lux_input_field.setValue, zone.icon_svg_lux), flat=True,
-                                          tip=zone.name)
+            zone_button = ZoneButton(zone.icon_svg, icon_size=log10_icon_size,
+                                     clicked=partial(self._zone_clicked, zone.icon_svg_lux), flat=True,
+                                     tip=tr("{} (about {} lux)").format(zone.name, self.format_number(zone.icon_svg_lux, 0)))
             slider_panel_layout.addWidget(zone_button, 0, col, 1, zone.column_span,
                                           alignment=Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter)  # type: ignore
             self.label_map[zone_button] = zone.icon_svg
+            self.zone_buttons[zone.name] = zone_button
             col += zone.column_span
         value = 1000   # TODO - at least explain this
         if controller.lux_meter is not None:
@@ -184,6 +164,13 @@ class LuxAmbientSlider(QWidget, LocaleFormatterMixin):
             if metered_value is not None:
                 value = round(metered_value)
         self._set_current_value(value, self)  # don't trigger side-effects.
+
+    def _zone_clicked(self, lux: int) -> None:
+        """Set the zone's typical level. A click toggles the button, so check the current zone's button again."""
+        self.lux_input_field.setValue(lux)
+        current = self.current_zone.name if self.current_zone else None
+        for name, button in self.zone_buttons.items():
+            button.setChecked(name == current)
 
     def set_current_value(self, value: int) -> None:
         # log.debug(f"LuxAmbientSlider: set_current_value {value=} {self.in_flux=}") if log.debug_enabled else None
@@ -208,6 +195,8 @@ class LuxAmbientSlider(QWidget, LocaleFormatterMixin):
                             self.current_zone = zone
                             self.status_icon.load_from_icon_source(zone.icon_svg)
                             self.status_icon.setToolTip(zone.name)
+                            for name, button in getattr(self, 'zone_buttons', {}).items():
+                                button.setChecked(name == zone.name)
                             icon_changed = True
                 self.current_value = max(1, value)  # restrict to non-negative and something valid for log10
                 if source != self.slider:
@@ -230,8 +219,16 @@ class LuxAmbientSlider(QWidget, LocaleFormatterMixin):
             finally:
                 self.in_flux = False
 
+    def column_width_hints(self) -> tuple[int, int]:
+        return self.label.natural_width(), self.lux_input_field.natural_width()
+
+    def set_column_widths(self, label_width: int, value_width: int) -> None:
+        self.label.setFixedWidth(label_width)
+        self.lux_input_field.setFixedWidth(value_width)
+
     def update_label_df(self, daylight_factor: float):
-        self.label.update_text(sub_text=tr("lux &nbsp;&nbsp; (DF={})").format(
-            self.format_number(daylight_factor, DF_PLACES)))
+        zone = f"{self.current_zone.name}. " if self.current_zone else ''
+        self.label.setToolTip(tr("{}Ambient light level for adjusting all monitors, daylight factor {}.\n"
+                                 "Click to open the light meter.").format(zone, self.format_number(daylight_factor, DF_PLACES)))
         # self.label.update_text(sub_text=tr("lux &nbsp;&nbsp; (DF={} Eo={} lux)").format(
         #     self.format_number(daylight_factor, DF_PLACES), self.format_number(LuxMeterSemiAutoDevice.get_solor_lux())))

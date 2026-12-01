@@ -115,6 +115,7 @@ from vdu_controls.scaling import desktop_font_height, dpx
 from vdu_controls.settings_editor import SettingsDialog
 from vdu_controls.solar_calc import create_elevation_map
 from vdu_controls.svg import VDU_CONTROLS_SPLASH_SVG
+from vdu_controls.ui_style import reapply_theme
 from vdu_controls.unicode import (
     MESSAGE_SYMBOL,
     PRESET_APP_SEPARATOR_SYMBOL,
@@ -1570,6 +1571,7 @@ class VduAppWindow(QMainWindow):
             self.update_status_indicators(palette_change=True)
             if self.main_panel is not None and self.main_panel.main_toolbar is not None:
                 self.main_panel.main_toolbar.refresh_buttons()
+            reapply_theme()  # Widgets with their own style sheet get no PaletteChange of their own
         return super().event(event)
 
     def refresh_preset_menu(self, palette_change: bool = False, reorder: bool = False):

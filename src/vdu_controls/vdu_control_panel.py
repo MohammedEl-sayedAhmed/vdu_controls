@@ -28,8 +28,6 @@ from vdu_controls.qt_imports import (
 )
 from vdu_controls.scaling import dpx
 from vdu_controls.svg import PANEL_CONNECTED_ICON_SVG, VDU_CONNECTED_ICON_SVG
-from vdu_controls.vdu_controller import VcpSetterOrigin, VduController
-from vdu_controls.vdu_controls_config import VcpCapability
 from vdu_controls.ui_style import (
     SLIDER_NEUTRAL,
     VCP_ROW_LABEL,
@@ -41,6 +39,8 @@ from vdu_controls.ui_style import (
     ValueSpinBox,
     sentence_case,
 )
+from vdu_controls.vdu_controller import VcpSetterOrigin, VduController
+from vdu_controls.vdu_controls_config import VcpCapability
 from vdu_controls.vdu_exceptions import VduException
 from vdu_controls.widgets import (
     MBox,

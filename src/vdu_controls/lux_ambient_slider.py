@@ -20,7 +20,6 @@ from vdu_controls.qt_imports import (
     pyqtSignal,
 )
 from vdu_controls.scaling import desktop_font_height, dpx
-from vdu_controls.ui_style import SLIDER_AMBIENT, CalibratedSlider, RowLink, ValueSpinBox, zone_button_qss
 from vdu_controls.svg import (
     LUX_DARK_SVG,
     LUX_DAYLIGHT_SVG,
@@ -29,10 +28,16 @@ from vdu_controls.svg import (
     LUX_SUNLIGHT_SVG,
     LUX_TWILIGHT_SVG,
 )
+from vdu_controls.ui_style import (
+    SLIDER_AMBIENT,
+    CalibratedSlider,
+    RowLink,
+    ValueSpinBox,
+    ZoneButton,
+)
 from vdu_controls.widgets import (
     LocaleFormatterMixin,
     StdButton,
-    ThemedSvgButton,
     ThemedSvgWidget,
 )
 
@@ -145,12 +150,9 @@ class LuxAmbientSlider(QWidget, LocaleFormatterMixin):
         self.label_map: dict[StdButton, bytes] = {}
         self.zone_buttons: dict[str, StdButton] = {}
         for zone in reversed(self.zones):
-            zone_button = ThemedSvgButton(zone.icon_svg, icon_size=log10_icon_size,
-                                          clicked=partial(self.lux_input_field.setValue, zone.icon_svg_lux), flat=True,
-                                          tip=tr("{} (about {} lux)").format(zone.name, self.format_number(zone.icon_svg_lux, 0)))
-            zone_button.setCheckable(True)
-            zone_button.setAutoDefault(False)
-            zone_button.setStyleSheet(zone_button_qss())
+            zone_button = ZoneButton(zone.icon_svg, icon_size=log10_icon_size,
+                                     clicked=partial(self._zone_clicked, zone.icon_svg_lux), flat=True,
+                                     tip=tr("{} (about {} lux)").format(zone.name, self.format_number(zone.icon_svg_lux, 0)))
             slider_panel_layout.addWidget(zone_button, 0, col, 1, zone.column_span,
                                           alignment=Qt.AlignmentFlag.AlignBottom | Qt.AlignmentFlag.AlignHCenter)  # type: ignore
             self.label_map[zone_button] = zone.icon_svg
@@ -162,6 +164,13 @@ class LuxAmbientSlider(QWidget, LocaleFormatterMixin):
             if metered_value is not None:
                 value = round(metered_value)
         self._set_current_value(value, self)  # don't trigger side-effects.
+
+    def _zone_clicked(self, lux: int) -> None:
+        """Set the zone's typical level. A click toggles the button, so check the current zone's button again."""
+        self.lux_input_field.setValue(lux)
+        current = self.current_zone.name if self.current_zone else None
+        for name, button in self.zone_buttons.items():
+            button.setChecked(name == current)
 
     def set_current_value(self, value: int) -> None:
         # log.debug(f"LuxAmbientSlider: set_current_value {value=} {self.in_flux=}") if log.debug_enabled else None

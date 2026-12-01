@@ -7,6 +7,7 @@ use these styles re-apply them when the palette changes (a desktop theme switch)
 """
 from __future__ import annotations
 
+from vdu_controls.icon_utils import create_icon_from_svg_bytes
 from vdu_controls.qt_imports import (
     QApplication,
     QColor,
@@ -27,7 +28,12 @@ from vdu_controls.qt_imports import (
     QWidget,
     pyqtSignal,
 )
-from vdu_controls.widgets import ClickableSlider, LineEditAll, ThemedSvgWidget
+from vdu_controls.widgets import (
+    ClickableSlider,
+    LineEditAll,
+    ThemedSvgButton,
+    ThemedSvgWidget,
+)
 
 ACCENT_ON_DARK = '#f2a73b'   # Warm daylight amber
 ACCENT_ON_LIGHT = '#a85f00'  # Same hue, dark enough for 4.5:1 on a light window
@@ -92,23 +98,27 @@ def value_font() -> QFont:
     return scaled_font(1.22, QFont.Weight.Medium, tabular=True)
 
 
-def _track_fill(kind: str) -> tuple[str, str]:
-    """Return (sub-page, add-page) backgrounds for a horizontal slider of this kind."""
+def _track_fill(kind: str, rtl: bool = False) -> tuple[str, str]:
+    """Return (sub-page, add-page) backgrounds for a horizontal slider of this kind.
+
+    The gradients run from the minimum to the maximum, so they run right to left in a right-to-left layout.
+    """
     empty = rgba(text_color(), 0.14)
+    ramp = "x1:1, y1:0, x2:0, y2:0" if rtl else "x1:0, y1:0, x2:1, y2:0"
     if kind == SLIDER_BRIGHTNESS:
         amber = accent()
-        return (f"qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 {rgba(amber, 0.30)}, stop:1 {rgba(amber, 1.0)})", empty)
+        return (f"qlineargradient({ramp}, stop:0 {rgba(amber, 0.30)}, stop:1 {rgba(amber, 1.0)})", empty)
     if kind == SLIDER_TEMPERATURE:  # Low request values are warm, high values are cool
-        scale = "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #ff9d4d, stop:0.5 #fff1dc, stop:1 #9cc4ff)"
+        scale = f"qlineargradient({ramp}, stop:0 #ff9d4d, stop:0.5 #fff1dc, stop:1 #9cc4ff)"
         return scale, scale
     if kind == SLIDER_AMBIENT:  # 1 lux (night) to 100,000 lux (direct sun)
-        scale = "qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 #2f3a5a, stop:0.45 #8a7f98, stop:1 #ffd27a)"
+        scale = f"qlineargradient({ramp}, stop:0 #2f3a5a, stop:0.45 #8a7f98, stop:1 #ffd27a)"
         return scale, scale
     return rgba(text_color(), 0.62), empty
 
 
-def slider_qss(kind: str) -> str:
-    sub_page, add_page = _track_fill(kind)
+def slider_qss(kind: str, rtl: bool = False) -> str:
+    sub_page, add_page = _track_fill(kind, rtl)
     ring = rgba(accent(), 1.0)
     edge = 'rgba(0,0,0,0.45)' if is_dark() else 'rgba(0,0,0,0.30)'
     return (
@@ -141,7 +151,11 @@ def hairline_qss() -> str:
 
 
 class _ThemeFollower:
-    """Re-applies a computed style sheet whenever the palette changes."""
+    """A widget whose style sheet is computed from the palette.
+
+    Qt sends no PaletteChange to a widget that has its own style sheet, so a theme switch alone does not
+    reach it: the main window calls reapply_theme() from its own PaletteChange handler.
+    """
 
     def _style_sheet(self) -> str:
         raise NotImplementedError
@@ -154,8 +168,15 @@ class _ThemeFollower:
 
     def changeEvent(self, event: QEvent | None) -> None:  # Qt override
         super().changeEvent(event)  # type: ignore[misc]
-        if event is not None and event.type() == QEvent.Type.PaletteChange:
+        if event is not None and event.type() in (QEvent.Type.PaletteChange, QEvent.Type.LayoutDirectionChange):
             self.apply_theme()
+
+
+def reapply_theme() -> None:
+    """Re-apply the computed style of every theme-following widget, after the desktop theme changed."""
+    for widget in QApplication.allWidgets():
+        if isinstance(widget, _ThemeFollower):
+            widget.apply_theme()
 
 
 def sentence_case(text: str) -> str:
@@ -187,7 +208,8 @@ class RowLink(RowLabel):
 
     def mouseReleaseEvent(self, event) -> None:  # Qt override
         super().mouseReleaseEvent(event)
-        self.clicked.emit()
+        if event is not None and event.button() == Qt.MouseButton.LeftButton:
+            self.clicked.emit()
 
     def _style_sheet(self) -> str:
         return (f"QLabel {{ color: {secondary_text()}; }}"
@@ -200,6 +222,24 @@ def zone_button_qss() -> str:
         f"QPushButton:hover {{ background: {rgba(text_color(), 0.08)}; }}"
         f"QPushButton:checked {{ background: {rgba(accent(), 0.22)}; }}"
     )
+
+
+class ZoneButton(_ThemeFollower, ThemedSvgButton):
+    """A light-level button over its range of the ambient track. The current level is checked (highlighted)."""
+
+    def __init__(self, icon_source: bytes, **kwargs) -> None:
+        super().__init__(icon_source, **kwargs)
+        self.setCheckable(True)
+        self.setAutoDefault(False)
+        self.apply_theme()
+
+    def _style_sheet(self) -> str:
+        return zone_button_qss()
+
+    def apply_theme(self) -> None:
+        super().apply_theme()
+        if hasattr(self, 'icon_source'):  # The icon follows the theme too, and gets no PaletteChange either
+            self.setIcon(create_icon_from_svg_bytes(self.icon_source))
 
 
 class Hairline(_ThemeFollower, QFrame):
@@ -260,6 +300,7 @@ class NamePlate(_ThemeFollower, QPushButton):
         if hasattr(self, 'detail_label'):  # A palette change can arrive while the constructor runs
             self.detail_label.setObjectName('detail')
             super().apply_theme()
+            self.svg_icon.load_from_icon_source(self.svg_icon.icon_source)  # Inside a styled button, it misses PaletteChange
 
 
 class CalibratedSlider(_ThemeFollower, ClickableSlider):
@@ -282,7 +323,7 @@ class CalibratedSlider(_ThemeFollower, ClickableSlider):
         self.apply_theme()
 
     def _style_sheet(self) -> str:
-        return slider_qss(self.kind)
+        return slider_qss(self.kind, self.isRightToLeft())
 
     def paintEvent(self, event) -> None:  # Qt override
         super().paintEvent(event)

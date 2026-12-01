@@ -124,11 +124,13 @@ def slider_qss(kind: str) -> str:
 
 
 def value_qss() -> str:
+    """An always-visible but quiet input field, so it reads as something you can type into."""
     return (
-        "QSpinBox { border: 1px solid transparent; border-radius: 6px; padding: 1px 4px;"
-        " background: transparent; }"
-        f"QSpinBox:hover {{ background: {rgba(text_color(), 0.07)}; }}"
-        f"QSpinBox:focus {{ border: 1px solid {rgba(accent(), 1.0)}; background: {rgba(text_color(), 0.05)}; }}"
+        f"QSpinBox {{ border: 1px solid {rgba(text_color(), 0.14)}; border-radius: 6px; padding: 1px 6px;"
+        f" background: {rgba(text_color(), 0.05)}; selection-background-color: {rgba(accent(), 1.0)};"
+        f" selection-color: {'#1a1a1a' if is_dark() else '#ffffff'}; }}"
+        f"QSpinBox:hover {{ border-color: {rgba(text_color(), 0.28)}; background: {rgba(text_color(), 0.08)}; }}"
+        f"QSpinBox:focus {{ border: 1px solid {rgba(accent(), 1.0)}; background: {rgba(text_color(), 0.03)}; }}"
     )
 
 
@@ -274,11 +276,17 @@ class CalibratedSlider(_ThemeFollower, ClickableSlider):
 
 
 class ValueSpinBox(_ThemeFollower, QSpinBox):
-    """A value read-out that stays editable: large tabular figures, no arrows, a frame only on hover or focus."""
+    """The value of a row as a typeable field: large tabular figures, no arrows.
+
+    Click (or Tab) selects the whole value so typing replaces it. A typed value is applied on Enter or when
+    the field loses focus, never per keystroke, so typing 70 does not send 7 to the monitor first.
+    Escape and the arrow keys and mouse wheel work as in any spin box.
+    """
 
     def __init__(self, unit: str = '', widest_value: int = 100) -> None:
         super().__init__()
         self.setLineEdit(LineEditAll())
+        self.setKeyboardTracking(False)
         self.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
         self.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
         self.setFont(value_font())
@@ -296,7 +304,7 @@ class ValueSpinBox(_ThemeFollower, QSpinBox):
 
     def natural_width(self) -> int:
         text = f"{self.prefix()}{self.locale().toString(self.widest_value)}{self.suffix()}"
-        return QFontMetrics(self.font()).horizontalAdvance(text) + 12
+        return QFontMetrics(self.font()).horizontalAdvance(text) + 18
 
     def _style_sheet(self) -> str:
         return value_qss()
